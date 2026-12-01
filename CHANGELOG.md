@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **README ([#372](https://github.com/sipcapture/heplify/issues/372))**: document installing, configuring and removing the deb/rpm packages.
+- **Dependabot ([#376](https://github.com/sipcapture/heplify/issues/376))**: weekly version updates for Go modules (minor/patch grouped) and GitHub Actions, with the existing `chore(deps)` commit prefix. All GitHub Actions are now pinned by commit SHA (with the version in a comment), which Dependabot keeps up to date.
+- **Package checks ([#381](https://github.com/sipcapture/heplify/issues/381))**: new `Package check` workflow and `scripts/check_package.sh` that build the deb/rpm like the release and run static checks on them (contents/modes/owners against an expected list, `lintian`, `rpmlint`, `systemd-analyze verify` on the unit, `shellcheck` on the maintainer scripts). Known lintian/rpmlint findings are listed in `scripts/package/`.
+
+### Changed
+
+- **Packaging ([#366](https://github.com/sipcapture/heplify/issues/366))**: the deb/rpm packages now create a `heplify` system user and ship `postinstall`/`preremove`/`postremove` scripts (creates `/var/lib/heplify`, daemon-reload, restart on upgrade, stop and disable on removal, state directory cleanup on purge). The systemd unit runs as `heplify` with only `CAP_NET_RAW`/`CAP_NET_ADMIN`, sandboxing options, `StateDirectory=heplify` as working directory and `After=network-online.target`; `/etc/heplify/heplify.json` is now mode 0640 (`root:heplify`). Upgrade notes: configurations that write outside `/var/lib/heplify` need a `ReadWritePaths=` drop-in, listeners on ports below 1024 need a `CAP_NET_BIND_SERVICE` drop-in, and files named in the configuration (TLS keys, Lua scripts, ...) must be readable by the `heplify` user and not live under `/home` or `/root`; see the header of the unit. The unit is now installed to `/usr/lib/systemd/system/heplify.service` (was `/etc/systemd/system/`, which is reserved for local administration); upgrading removes the old file, so move any local edits to a drop-in (`systemctl edit heplify`) beforehand.
+- **Docker ([#368](https://github.com/sipcapture/heplify/issues/368))**: the image is now based on Debian 13 (trixie) by default (`--build-arg DEBIAN_RELEASE=bookworm` or any other release still works) and runs as the unprivileged `heplify` user with `CAP_NET_RAW`/`CAP_NET_ADMIN` as file capabilities, so both must be granted with `cap_add` (`--user root` restores the old behaviour). Added `.dockerignore`, BuildKit cache mounts, OCI labels and a CI job building the image for trixie and bookworm. `docker/docker-compose.yml` is replaced by `docker/compose.yaml`, which now works from a fresh clone (the missing `./config/` mounts and the obsolete `version:` key are gone); use `docker compose -f docker/compose.yaml up`.
+- **Debian package ([#383](https://github.com/sipcapture/heplify/issues/383))**: the `.deb` now ships a dynamically linked binary built on Debian 12 (`scripts/build_deb_binary.sh`) that uses the system libpcap and libc, with `Depends: libc6 (>= 2.34), libpcap0.8 (>= 1.5.1)`, instead of the static binary with a bundled libpcap. libpcap fixes now come with `apt upgrade`, and the host's NSS/resolver is used. It requires Debian 12+ or Ubuntu 22.04+ (older systems can use the static binary from the release page). The rpm and the release binaries are unchanged (static).
+- **Release workflow ([#374](https://github.com/sipcapture/heplify/issues/374))**: resolve and validate the version once (the tag no longer reaches shell scripts through `${{ }}` interpolation), tag the Docker image `latest` only for stable versions, honor the `release` input of `workflow_dispatch`, drop the redundant `release: published` trigger, use least-privilege job permissions, publish a `SHA256SUMS` file with the release assets, and pass the architecture to nfpm through `ARCH` (`nfpm.yaml`: `arch: "${ARCH}"`) instead of patching the file with `sed`.
+
+### Fixed
+
+- **Packaging ([#364](https://github.com/sipcapture/heplify/issues/364))**: install the binary to `/usr/bin/heplify` in the deb/rpm packages (was `/usr/local/bin`) and update the shipped systemd unit and init script; fix the file paths in `.goreleaser.yml` and ship the service files there too; make `/etc/init.d/heplify` executable.
+- **Homebrew formula ([#370](https://github.com/sipcapture/heplify/issues/370), [#378](https://github.com/sipcapture/heplify/issues/378))**: bump `Formula/heplify.rb` from 2.0.17 to 2.0.28, fail clearly on unsupported platforms (`depends_on arch: :arm64` / `:macos`), add a `livecheck` block, and add `scripts/update_formula.sh` to bump the URL and sha256 from a release. The release workflow now runs it after each stable release and pushes the result to the default branch (`github-actions[bot]`; never on forks, pre-releases or older versions).
+
 ## [2.0.28] - 2026-09-04
 
 ### Fixed
